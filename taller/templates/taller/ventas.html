@@ -1,0 +1,53 @@
+{% extends 'taller/base.html' %}
+{% load extras %}
+{% block titulo %}Ventas | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Historial de Ventas de Refacciones</h2>
+            <p class="text-muted mb-0">Consulta cotizaciones en borrador y notas confirmadas.</p>
+        </div>
+        <a href="{% url 'registrar_venta' %}" class="btn btn-cesit"><i class="bi bi-cart-plus me-1"></i> Nueva Venta</a>
+    </div>
+
+    <div class="card card-cesit">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Folio</th>
+                            <th>Fecha</th>
+                            <th>Cliente</th>
+                            <th>Atendió</th>
+                            <th>Estado</th>
+                            <th>Total</th>
+                            <th class="text-end">Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in ventas %}
+                        <tr>
+                            <td class="fw-bold">#{{ v.venta_id }}</td>
+                            <td>{{ v.fecha_venta|date:"d/m/Y H:i" }}</td>
+                            <td>{{ v.cliente.nombre_completo|default:"Público General" }}</td>
+                            <td>{{ v.empleado.nombre_completo }}</td>
+                            <td><span class="badge {{ v.estado|badge_estado }}">{{ v.estado }}</span></td>
+                            <td class="fw-bold text-primary">{{ v.total|moneda }}</td>
+                            <td class="text-end">
+                                <a href="{% url 'detalle_venta' v.venta_id %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye"></i> Ver Nota
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center py-4 text-muted">No hay ventas registradas.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

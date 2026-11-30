@@ -1,0 +1,53 @@
+{% extends 'taller/base.html' %}
+{% load extras %}
+{% block titulo %}Caja y Pagos | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Caja e Historial de Pagos</h2>
+            <p class="text-muted mb-0">Cobros registrados sobre ventas de mostrador y órdenes de servicio.</p>
+        </div>
+        <a href="{% url 'registrar_pago' %}" class="btn btn-success"><i class="bi bi-cash-coin me-1"></i> Registrar Cobro</a>
+    </div>
+
+    <div class="card card-cesit">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Folio</th>
+                            <th>Fecha</th>
+                            <th>Operación Cobrada</th>
+                            <th>Método</th>
+                            <th>Referencia</th>
+                            <th class="text-end">Importe</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in pagos %}
+                        <tr>
+                            <td class="fw-bold">#{{ p.pago_id }}</td>
+                            <td>{{ p.fecha_pago|date:"d/m/Y H:i" }}</td>
+                            <td>
+                                {% if p.venta %}
+                                    <a href="{% url 'detalle_venta' p.venta.venta_id %}" class="badge bg-primary text-decoration-none">Venta #{{ p.venta.venta_id }}</a>
+                                {% elif p.servicio %}
+                                    <a href="{% url 'detalle_servicio' p.servicio.servicio_id %}" class="badge bg-dark text-decoration-none">Servicio #{{ p.servicio.servicio_id }} ({{ p.servicio.motocicleta.modelo }})</a>
+                                {% endif %}
+                            </td>
+                            <td>{{ p.get_metodo_pago_display }}</td>
+                            <td>{{ p.referencia|default:"—" }}</td>
+                            <td class="text-end fw-bold text-success">{{ p.importe|moneda }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center py-4 text-muted">No hay pagos registrados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

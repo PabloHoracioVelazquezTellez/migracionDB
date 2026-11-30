@@ -1,0 +1,51 @@
+{% extends 'taller/base.html' %}
+{% load extras %}
+{% block titulo %}Compras | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Órdenes de Compra a Proveedores</h2>
+            <p class="text-muted mb-0">Abastecimiento de almacén e ingreso automático mediante triggers.</p>
+        </div>
+        <a href="{% url 'registrar_compra' %}" class="btn btn-cesit"><i class="bi bi-truck me-1"></i> Registrar Compra</a>
+    </div>
+
+    <div class="card card-cesit">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Compra #</th>
+                            <th>Fecha</th>
+                            <th>Proveedor</th>
+                            <th>Registró</th>
+                            <th>Estado</th>
+                            <th>Total</th>
+                            <th class="text-end">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in compras %}
+                        <tr>
+                            <td class="fw-bold">#{{ c.compra_id }}</td>
+                            <td>{{ c.fecha_compra|date:"d/m/Y H:i" }}</td>
+                            <td class="fw-semibold">{{ c.proveedor.nombre }}</td>
+                            <td>{{ c.empleado.nombre_completo }}</td>
+                            <td><span class="badge {{ c.estado|badge_estado }}">{{ c.estado }}</span></td>
+                            <td class="fw-bold">{{ c.total|moneda }}</td>
+                            <td class="text-end">
+                                <a href="{% url 'detalle_compra' c.compra_id %}" class="btn btn-sm btn-outline-primary">Ver / Recibir</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center py-4 text-muted">No hay órdenes de compra registradas.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,167 @@
+{% extends 'taller/base.html' %}
+{% block titulo %}Registrar Pago | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container py-4">
+    <div class="card card-cesit mx-auto" style="max-width: 650px;">
+        <div class="card-header bg-white p-4">
+            <h3 class="fw-bold mb-1"><i class="bi bi-cash-coin text-success me-2"></i>Registrar Pago en Caja</h3>
+            <p class="text-muted mb-0">Aplica el cobro exclusivamente a una venta confirmada o a una orden de taller.</p>
+        </div>
+        <div class="card-body p-4">
+            <form method="POST" id="formPago">
+                {% csrf_token %}
+                {{ formulario.non_field_errors }}
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="{{ formulario.tipo_origen.id_for_label }}">Origen del Cobro</label>
+                    {{ formulario.tipo_origen }}
+                </div>
+
+                <div class="mb-2" id="grupoVenta">
+                    <label class="form-label fw-semibold" for="{{ formulario.venta.id_for_label }}">Venta Confirmada</label>
+                    {{ formulario.venta }}
+                    <div class="text-danger small mt-1">{{ formulario.venta.errors }}</div>
+                </div>
+
+                <div class="mb-2 d-none" id="grupoServicio">
+                    <label class="form-label fw-semibold" for="{{ formulario.servicio.id_for_label }}">Orden de Servicio de Taller</label>
+                    {{ formulario.servicio }}
+                    <div class="text-danger small mt-1">{{ formulario.servicio.errors }}</div>
+                </div>
+
+                <!-- Indicador dinámico de saldo pendiente -->
+                <div id="infoSaldoBox" class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center py-2 px-3 mb-3 d-none">
+                    <small id="textoSaldoPendiente" class="text-dark"></small>
+                    <button type="button" id="btnLiquidarTodo" class="btn btn-sm btn-outline-success py-0 px-2">
+                        Liquidar saldo
+                    </button>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="{{ formulario.importe.id_for_label }}">Importe ($ MXN) *</label>
+                        {{ formulario.importe }}
+                        <div class="invalid-feedback" id="feedbackImporte">El importe excede el saldo pendiente por liquidar.</div>
+                        <div class="text-danger small mt-1">{{ formulario.importe.errors }}</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="{{ formulario.metodo_pago.id_for_label }}">Método de Pago *</label>
+                        {{ formulario.metodo_pago }}
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-semibold" for="{{ formulario.referencia.id_for_label }}">Referencia / Voucher</label>
+                    {{ formulario.referencia }}
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-success" id="btnGuardarPago">
+                        <i class="bi bi-check-lg me-1"></i> Registrar Pago
+                    </button>
+                    <a href="{% url 'lista_pagos' %}" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const saldos = JSON.parse('{{ saldos_json|escapejs }}');
+    const selOrigen = document.getElementById('id_tipo_origen');
+    const selVenta = document.getElementById('id_venta_select');
+    const selServicio = document.getElementById('id_servicio_select');
+    const gVenta = document.getElementById('grupoVenta');
+    const gServicio = document.getElementById('grupoServicio');
+
+    const infoBox = document.getElementById('infoSaldoBox');
+    const textoSaldo = document.getElementById('textoSaldoPendiente');
+    const btnLiquidar = document.getElementById('btnLiquidarTodo');
+    const inpImporte = document.getElementById('id_importe_pago');
+    const feedbackImporte = document.getElementById('feedbackImporte');
+
+    let saldoActual = null;
+
+    function actualizarInfoSaldo() {
+        const origen = selOrigen.value;
+        const idSeleccionado = origen === 'SERVICIO' ? selServicio.value : selVenta.value;
+        const registro = idSeleccionado && saldos[origen] ? saldos[origen][idSeleccionado] : null;
+
+        if (!registro) {
+            saldoActual = null;
+            infoBox.classList.add('d-none');
+            inpImporte.removeAttribute('max');
+            inpImporte.classList.remove('is-invalid');
+            return;
+        }
+
+        saldoActual = registro.saldo;
+        infoBox.classList.remove('d-none');
+
+        if (saldoActual <= 0) {
+            textoSaldo.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Cuenta liquidada</span> (Total: $${registro.total.toFixed(2)})`;
+            btnLiquidar.classList.add('d-none');
+            inpImporte.max = 0;
+        } else {
+            textoSaldo.innerHTML = `Total: <strong>$${registro.total.toFixed(2)}</strong> | Abonado: $${registro.pagado.toFixed(2)} | <span class="text-danger fw-bold">Falta por liquidar: $${saldoActual.toFixed(2)}</span>`;
+            btnLiquidar.classList.remove('d-none');
+            inpImporte.max = saldoActual.toFixed(2);
+        }
+        validarImporteEnVivo();
+    }
+
+    function validarImporteEnVivo() {
+        const val = parseFloat(inpImporte.value);
+        if (saldoActual !== null && !isNaN(val)) {
+            if (saldoActual <= 0) {
+                feedbackImporte.textContent = 'Esta operación ya está liquidada; no admite más pagos.';
+                inpImporte.classList.add('is-invalid');
+                return false;
+            }
+            if (val > saldoActual + 0.001) {
+                feedbackImporte.textContent = `No puedes cobrar más de $${saldoActual.toFixed(2)} (saldo pendiente).`;
+                inpImporte.classList.add('is-invalid');
+                return false;
+            }
+        }
+        inpImporte.classList.remove('is-invalid');
+        return true;
+    }
+
+    function alternar() {
+        if (selOrigen.value === 'SERVICIO') {
+            gVenta.classList.add('d-none');
+            gServicio.classList.remove('d-none');
+        } else {
+            gServicio.classList.add('d-none');
+            gVenta.classList.remove('d-none');
+        }
+        actualizarInfoSaldo();
+    }
+
+    btnLiquidar.addEventListener('click', () => {
+        if (saldoActual !== null && saldoActual > 0) {
+            inpImporte.value = saldoActual.toFixed(2);
+            validarImporteEnVivo();
+        }
+    });
+
+    selOrigen.addEventListener('change', alternar);
+    selVenta.addEventListener('change', actualizarInfoSaldo);
+    selServicio.addEventListener('change', actualizarInfoSaldo);
+    inpImporte.addEventListener('input', validarImporteEnVivo);
+
+    document.getElementById('formPago').addEventListener('submit', (e) => {
+        if (!validarImporteEnVivo()) {
+            e.preventDefault();
+            inpImporte.focus();
+        }
+    });
+
+    alternar();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,219 @@
+{% extends 'taller/base.html' %}
+{% load static extras %}
+{% block titulo %}Panel Operativo | Italika CESIT 4587{% endblock %}
+
+{% block estilos %}
+<style>
+    .hero-cesit {
+        background: linear-gradient(130deg, #0b1222 0%, #172554 60%, #0052cc 100%);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .canvas-stage {
+        position: relative;
+        width: 100%;
+        height: 310px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        cursor: pointer;
+    }
+    #cesitMotoCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+    .btn-replay-canvas {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 5;
+        background: rgba(15, 23, 42, 0.8);
+        color: #38bdf8;
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        font-size: 0.78rem;
+        padding: 4px 10px;
+        border-radius: 8px;
+        transition: all 0.2s;
+    }
+    .btn-replay-canvas:hover {
+        background: #0284c7;
+        color: #fff;
+    }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<div class="container-fluid px-4 py-3">
+    <!-- Hero Operativo con Canvas 2D Interactivo -->
+    <div class="hero-cesit p-4 p-xl-5 mb-4 text-white rounded-4 shadow">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-5">
+                <span class="badge bg-danger mb-2 px-3 py-2">
+                    <i class="bi bi-lightning-charge-fill me-1"></i> CENTRO DE SERVICIO AUTORIZADO
+                </span>
+                <h1 class="display-6 fw-bold mb-3">Control Operativo CESIT 4587</h1>
+                <p class="text-light opacity-75 mb-4">
+                    Administra recepción de motocicletas, diagnósticos técnicos, refacciones con validación de existencias y movimientos de caja en tiempo real.
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'registrar_servicio' %}" class="btn btn-racing">
+                        <i class="bi bi-wrench-adjustable me-1"></i> Recibir Moto
+                    </a>
+                    <a href="{% url 'registrar_venta' %}" class="btn btn-light fw-semibold text-primary">
+                        <i class="bi bi-cart-plus me-1"></i> Nueva Venta
+                    </a>
+                    <a href="{% url 'registrar_pago' %}" class="btn btn-outline-light">
+                        <i class="bi bi-cash-coin me-1"></i> Caja
+                    </a>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="canvas-stage" title="Haz clic para activar modo Sport">
+                    <button type="button" id="btnReplayRuta" class="btn-replay-canvas">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Redibujar Ruta
+                    </button>
+                    <canvas id="cesitMotoCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tarjetas KPI -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-cesit kpi-card p-3 border-start border-primary border-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <small class="text-muted fw-bold text-uppercase">Ventas Confirmadas</small>
+                        <h3 class="fw-bold mt-1 mb-0 text-primary">{{ total_ventas|moneda }}</h3>
+                    </div>
+                    <i class="bi bi-graph-up-arrow fs-1 text-primary opacity-25"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-cesit kpi-card p-3 border-start border-success border-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <small class="text-muted fw-bold text-uppercase">Ingresos en Caja</small>
+                        <h3 class="fw-bold mt-1 mb-0 text-success">{{ total_recaudado|moneda }}</h3>
+                    </div>
+                    <i class="bi bi-cash-stack fs-1 text-success opacity-25"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-cesit kpi-card p-3 border-start border-info border-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <small class="text-muted fw-bold text-uppercase">Motos en Taller</small>
+                        <h3 class="fw-bold mt-1 mb-0">{{ conteo_servicios_activos }} <small class="fs-6 text-muted fw-normal">de {{ conteo_motos }} registradas</small></h3>
+                    </div>
+                    <i class="bi bi-bicycle fs-1 text-info opacity-50"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-cesit kpi-card p-3 border-start border-danger border-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <small class="text-muted fw-bold text-uppercase">Stock Bajo / Agotado</small>
+                        <h3 class="fw-bold mt-1 mb-0 text-danger">{{ conteo_bajo_stock }} <small class="fs-6 text-muted fw-normal">refacciones</small></h3>
+                    </div>
+                    <i class="bi bi-exclamation-triangle fs-1 text-danger opacity-25"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tablas de seguimiento operativo -->
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-tools text-primary me-2"></i>Motocicletas Activas en Rampa</h5>
+                    <a href="{% url 'lista_servicios' %}" class="btn btn-sm btn-outline-primary">Ver todas</a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>OS</th>
+                                    <th>Motocicleta</th>
+                                    <th>Propietario</th>
+                                    <th>Estado</th>
+                                    <th class="text-end">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for s in servicios_activos %}
+                                <tr>
+                                    <td class="fw-bold">#{{ s.servicio_id }}</td>
+                                    <td>
+                                        <strong>{{ s.motocicleta.modelo }}</strong>
+                                        <small class="text-muted d-block">{{ s.motocicleta.placas|default:s.motocicleta.numero_serie }}</small>
+                                    </td>
+                                    <td>{{ s.motocicleta.cliente.nombre_completo }}</td>
+                                    <td><span class="badge {{ s.estado|badge_estado }}">{{ s.get_estado_display }}</span></td>
+                                    <td class="text-end">
+                                        <a href="{% url 'detalle_servicio' s.servicio_id %}" class="btn btn-sm btn-outline-dark">
+                                            <i class="bi bi-clipboard2-pulse"></i> Atender
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center py-4 text-muted">No hay órdenes abiertas en este momento.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-box-seam text-danger me-2"></i>Alertas de Reabastecimiento</h5>
+                    <a href="{% url 'registrar_compra' %}" class="btn btn-sm btn-outline-danger">Pedir a Proveedor</a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Refacción</th>
+                                    <th class="text-center">Stock / Mín</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for a in articulos_bajo_stock %}
+                                <tr>
+                                    <td><code>{{ a.sku }}</code></td>
+                                    <td>{{ a.nombre }}</td>
+                                    <td class="text-center">
+                                        <span class="badge {% if a.existencia == 0 %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                            {{ a.existencia }} / {{ a.stock_minimo }} {{ a.unidad_medida }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="3" class="text-center py-4 text-muted">Todas las refacciones tienen stock suficiente.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'taller/js/hero_moto.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,34 @@
+<!-- taller/templates/taller/proveedores.html -->
+{% extends 'taller/base.html' %}
+{% block titulo %}Proveedores | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold mb-0">Proveedores de Refacciones</h2>
+        <a href="{% url 'registrar_proveedor' %}" class="btn btn-cesit"><i class="bi bi-plus-circle me-1"></i> Nuevo Proveedor</a>
+    </div>
+    <div class="card card-cesit">
+        <div class="card-body">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr><th>ID</th><th>Nombre / Razón Social</th><th>Teléfono</th><th>RFC</th><th>Correo</th><th>Estado</th></tr>
+                </thead>
+                <tbody>
+                    {% for p in proveedores %}
+                    <tr>
+                        <td>#{{ p.proveedor_id }}</td>
+                        <td class="fw-bold">{{ p.nombre }}</td>
+                        <td>{{ p.telefono }}</td>
+                        <td>{{ p.rfc|default:"—" }}</td>
+                        <td>{{ p.correo|default:"—" }}</td>
+                        <td>{% if p.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center py-4 text-muted">No hay proveedores registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

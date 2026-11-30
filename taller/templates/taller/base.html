@@ -1,0 +1,208 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Italika CESIT 4587 | Gestión de Taller y Refacciones{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        :root {
+            --asfalto: #0f172a;
+            --acero: #1e293b;
+            --azul-cesit: #0052cc;
+            --rojo-racing: #e11d48;
+            --fondo: #f1f5f9;
+        }
+        body {
+            background-color: var(--fondo);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: #1e293b;
+        }
+        .navbar-cesit {
+            background: linear-gradient(90deg, var(--asfalto) 0%, #172554 100%);
+            border-bottom: 3px solid var(--rojo-racing);
+            padding: 10px 0;
+        }
+        .navbar-brand {
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            font-size: 1.3rem;
+            color: #ffffff !important;
+        }
+        .badge-cesit {
+            background-color: var(--rojo-racing);
+            color: #fff;
+            font-size: 0.7rem;
+            padding: 3px 8px;
+            border-radius: 6px;
+            vertical-align: middle;
+        }
+        .nav-link {
+            color: #cbd5e1 !important;
+            font-weight: 500;
+            border-radius: 8px;
+            padding: 7px 11px !important;
+            transition: all 0.2s ease;
+            font-size: 0.93rem;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: #ffffff !important;
+            background-color: rgba(255, 255, 255, 0.12);
+        }
+        .nav-link.active {
+            border-bottom: 2px solid #38bdf8;
+        }
+        .contenido-principal {
+            min-height: 78vh;
+        }
+        .card-cesit {
+            border: none;
+            border-radius: 14px;
+            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+        }
+        .btn-cesit {
+            background-color: var(--azul-cesit);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        .btn-cesit:hover {
+            background-color: #003d99;
+            color: #ffffff;
+        }
+        .btn-racing {
+            background-color: var(--rojo-racing);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        .btn-racing:hover {
+            background-color: #be123c;
+            color: #ffffff;
+        }
+        .kpi-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+        }
+        .footer-cesit {
+            background-color: var(--asfalto);
+            color: #94a3b8;
+            border-top: 3px solid var(--azul-cesit);
+            padding: 26px 0;
+            margin-top: 60px;
+        }
+    </style>
+    {% block estilos %}{% endblock %}
+</head>
+<body>
+<nav class="navbar navbar-expand-xl navbar-dark navbar-cesit sticky-top shadow-sm">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'inicio' %}">
+            <i class="bi bi-speedometer2 text-info fs-4"></i>
+            <span>ITALIKA <span class="badge-cesit">CESIT 4587</span></span>
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menuPrincipal">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="menuPrincipal">
+            <ul class="navbar-nav me-auto mb-2 mb-xl-0 gap-1 ms-xl-3">
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'inicio' %}active{% endif %}" href="{% url 'inicio' %}">
+                        <i class="bi bi-grid-1x2"></i> Panel
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'servicios' %}active{% endif %}" href="{% url 'lista_servicios' %}">
+                        <i class="bi bi-wrench-adjustable-circle"></i> Taller
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'motocicletas' %}active{% endif %}" href="{% url 'lista_motocicletas' %}">
+                        <i class="bi bi-bicycle"></i> Motos
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'clientes' %}active{% endif %}" href="{% url 'lista_clientes' %}">
+                        <i class="bi bi-people"></i> Clientes
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'articulos' %}active{% endif %}" href="{% url 'lista_articulos' %}">
+                        <i class="bi bi-gear-wide-connected"></i> Refacciones
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'ventas' %}active{% endif %}" href="{% url 'lista_ventas' %}">
+                        <i class="bi bi-cart-check"></i> Ventas
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'compras' %}active{% endif %}" href="{% url 'lista_compras' %}">
+                        <i class="bi bi-truck"></i> Compras
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if seccion == 'pagos' %}active{% endif %}" href="{% url 'lista_pagos' %}">
+                        <i class="bi bi-cash-coin"></i> Caja
+                    </a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-sliders"></i> Catálogos
+                    </a>
+                    <ul class="dropdown-menu dropdown-menu-dark">
+                        <li><a class="dropdown-item" href="{% url 'lista_proveedores' %}"><i class="bi bi-building me-2"></i>Proveedores</a></li>
+                        <li><a class="dropdown-item" href="{% url 'lista_empleados' %}"><i class="bi bi-person-badge me-2"></i>Mecánicos y Staff</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{% url 'movimientos_inventario' %}"><i class="bi bi-arrow-left-right me-2"></i>Kardex Inventario</a></li>
+                    </ul>
+                </li>
+            </ul>
+
+            <form class="d-flex" role="search" method="GET" action="{% url 'buscar' %}">
+                <div class="input-group input-group-sm">
+                    <input class="form-control bg-dark text-white border-secondary" type="search" name="q"
+                           placeholder="Placas, VIN, SKU o Cliente..." value="{{ q|default:'' }}">
+                    <button class="btn btn-outline-info" type="submit" title="Buscar">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<main class="contenido-principal">
+    <div class="container-fluid px-4 pt-3">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show shadow-sm border-0" role="alert">
+                    <i class="bi bi-info-circle-fill me-2"></i>{{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+    {% block contenido %}{% endblock %}
+</main>
+
+<footer class="footer-cesit text-center">
+    <div class="container">
+        <h6 class="text-white fw-bold mb-1">Centro de Servicio Autorizado Italika — CESIT 4587</h6>
+        <small>Plataforma Web de Operación, Diagnóstico Técnico e Inventario | Django + PostgreSQL</small>
+    </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

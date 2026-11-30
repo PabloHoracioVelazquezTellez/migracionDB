@@ -1,0 +1,79 @@
+{% extends 'taller/base.html' %}
+{% load extras %}
+{% block titulo %}Búsqueda: {{ q }} | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <h3 class="fw-bold mb-1">Resultados de búsqueda para: <span class="text-primary">"{{ q }}"</span></h3>
+    <p class="text-muted mb-4">Coincidencias en motocicletas, clientes, refacciones y órdenes de servicio.</p>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white fw-bold"><i class="bi bi-bicycle text-primary me-2"></i>Motocicletas ({{ motocicletas|length }})</div>
+                <div class="card-body">
+                    {% for m in motocicletas %}
+                        <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                            <div>
+                                <strong>{{ m.marca }} {{ m.modelo }}</strong> — <code>{{ m.numero_serie }}</code>
+                                <small class="text-muted d-block">Placas: {{ m.placas|default:"S/P" }} | Dueño: {{ m.cliente.nombre_completo }}</small>
+                            </div>
+                            <a href="{% url 'detalle_motocicleta' m.motocicleta_id %}" class="btn btn-sm btn-outline-primary">Expediente</a>
+                        </div>
+                    {% empty %}<p class="text-muted mb-0">Sin coincidencias.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white fw-bold"><i class="bi bi-people text-primary me-2"></i>Clientes ({{ clientes|length }})</div>
+                <div class="card-body">
+                    {% for c in clientes %}
+                        <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                            <div>
+                                <strong>{{ c.nombre_completo }}</strong>
+                                <small class="text-muted d-block">Tel: {{ c.telefono }} | RFC: {{ c.rfc|default:"—" }}</small>
+                            </div>
+                            <a href="{% url 'detalle_cliente' c.cliente_id %}" class="btn btn-sm btn-outline-primary">Perfil</a>
+                        </div>
+                    {% empty %}<p class="text-muted mb-0">Sin coincidencias.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white fw-bold"><i class="bi bi-gear-wide-connected text-primary me-2"></i>Refacciones ({{ articulos|length }})</div>
+                <div class="card-body">
+                    {% for a in articulos %}
+                        <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                            <div>
+                                <code>{{ a.sku }}</code> <strong>{{ a.nombre }}</strong>
+                                <small class="text-muted d-block">Precio: {{ a.precio_venta|moneda }} | Stock: {{ a.existencia }}</small>
+                            </div>
+                            <a href="{% url 'editar_articulo' a.articulo_id %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                        </div>
+                    {% empty %}<p class="text-muted mb-0">Sin coincidencias.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white fw-bold"><i class="bi bi-wrench text-primary me-2"></i>Órdenes de Servicio ({{ servicios|length }})</div>
+                <div class="card-body">
+                    {% for s in servicios %}
+                        <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                            <div>
+                                <strong>OS #{{ s.servicio_id }} — {{ s.motocicleta.modelo }}</strong>
+                                <small class="text-muted d-block">{{ s.tipo_servicio }} ({{ s.motocicleta.cliente.nombre_completo }})</small>
+                            </div>
+                            <a href="{% url 'detalle_servicio' s.servicio_id %}" class="btn btn-sm btn-outline-dark">Abrir</a>
+                        </div>
+                    {% empty %}<p class="text-muted mb-0">Sin coincidencias.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

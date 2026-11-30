@@ -1,0 +1,34 @@
+<!-- taller/templates/taller/empleados.html -->
+{% extends 'taller/base.html' %}
+{% block titulo %}Personal del Taller | Italika CESIT{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold mb-0">Mecánicos y Personal CESIT</h2>
+        <a href="{% url 'registrar_empleado' %}" class="btn btn-cesit"><i class="bi bi-person-plus me-1"></i> Registrar Empleado</a>
+    </div>
+    <div class="card card-cesit">
+        <div class="card-body">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr><th>ID</th><th>Nombre Completo</th><th>Puesto</th><th>Teléfono</th><th>NSS</th><th>Estado</th></tr>
+                </thead>
+                <tbody>
+                    {% for e in empleados %}
+                    <tr>
+                        <td>#{{ e.empleado_id }}</td>
+                        <td class="fw-bold">{{ e.nombre_completo }}</td>
+                        <td><span class="badge bg-dark">{{ e.puesto }}</span></td>
+                        <td>{{ e.telefono|default:"—" }}</td>
+                        <td>{{ e.nss|default:"—" }}</td>
+                        <td>{% if e.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Baja</span>{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center py-4 text-muted">No hay empleados registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

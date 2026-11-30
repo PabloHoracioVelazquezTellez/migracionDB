@@ -1,0 +1,52 @@
+<!-- taller/templates/taller/detalles/cliente_detalle.html -->
+{% extends 'taller/base.html' %}
+{% load extras %}
+{% block titulo %}{{ cliente.nombre_completo }} | Expediente{% endblock %}
+{% block contenido %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a href="{% url 'lista_clientes' %}" class="text-decoration-none"><i class="bi bi-arrow-left"></i> Directorio de clientes</a>
+            <h2 class="fw-bold mt-2 mb-0">{{ cliente.nombre_completo }}</h2>
+            <p class="text-muted mb-0">Tel: {{ cliente.telefono }} | RFC: {{ cliente.rfc|default:"—" }} | Correo: {{ cliente.correo|default:"—" }}</p>
+        </div>
+        <a href="{% url 'registrar_motocicleta' %}?cliente_id={{ cliente.cliente_id }}" class="btn btn-cesit"><i class="bi bi-bicycle me-1"></i> Asociar Motocicleta</a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white fw-bold">Motocicletas Registradas ({{ motocicletas|length }})</div>
+                <div class="card-body">
+                    {% for m in motocicletas %}
+                    <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                        <div>
+                            <strong>{{ m.marca }} {{ m.modelo }}</strong> ({{ m.anio|default:"S/A" }})
+                            <small class="text-muted d-block">Serie: <code>{{ m.numero_serie }}</code> | Placas: {{ m.placas|default:"S/P" }}</small>
+                        </div>
+                        <a href="{% url 'detalle_motocicleta' m.motocicleta_id %}" class="btn btn-sm btn-outline-primary">Historial</a>
+                    </div>
+                    {% empty %}<p class="text-muted mb-0">Este cliente no tiene motocicletas registradas.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card card-cesit h-100">
+                <div class="card-header bg-white fw-bold">Compras en Mostrador ({{ ventas|length }})</div>
+                <div class="card-body">
+                    {% for v in ventas %}
+                    <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                        <div>
+                            <strong>Venta #{{ v.venta_id }}</strong> — {{ v.fecha_venta|date:"d/m/Y" }}
+                            <span class="badge {{ v.estado|badge_estado }} ms-1">{{ v.estado }}</span>
+                        </div>
+                        <a href="{% url 'detalle_venta' v.venta_id %}" class="fw-bold text-decoration-none">{{ v.total|moneda }}</a>
+                    </div>
+                    {% empty %}<p class="text-muted mb-0">Sin compras registradas.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
