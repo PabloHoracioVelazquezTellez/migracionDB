@@ -1,5 +1,6 @@
 from decimal import Decimal
 from django import forms
+from django.db import connection
 from .models import (
     Clientes, Empleados, Motocicletas, Articulos,
     Proveedores, Servicios, Diagnosticos, Pagos
@@ -8,6 +9,10 @@ from .servicios.consultas import (
     calcular_estado_cuenta_venta,
     calcular_estado_cuenta_servicio,
 )
+
+import re
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 class ClienteForm(forms.ModelForm):
     class Meta:
@@ -110,17 +115,43 @@ class ArticuloForm(forms.ModelForm):
 
 
 class ProveedorForm(forms.ModelForm):
+    articulos = forms.ModelMultipleChoiceField(
+        queryset=Articulos.objects.filter(activo=True).order_by('nombre'),
+        required=True,
+        label='Productos / Refacciones que surte *',
+        widget=forms.SelectMultiple(attrs={
+            'class': 'form-select',
+            'id': 'id_articulos_proveedor',
+            'size': '8',
+            'required': 'required',
+        }),
+        error_messages={
+            'required': 'Debes seleccionar al menos un producto que surta este proveedor.'
+        }
+    )
+
     class Meta:
         model = Proveedores
-        fields = ['nombre', 'telefono', 'correo', 'rfc', 'direccion', 'activo']
-        widgets = {
-            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Razón social o distribuidor'}),
-            'telefono': forms.TextInput(attrs={'class': 'form-control'}),
-            'correo': forms.EmailInput(attrs={'class': 'form-control'}),
-            'rfc': forms.TextInput(attrs={'class': 'form-control text-uppercase'}),
-            'direccion': forms.TextInput(attrs={'class': 'form-control'}),
-            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-        }
+        fields = ['nombre', 'rfc', 'telefono', 'correo', 'activo']
+        # ... tus widgets actuales ...
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Si se está editando un proveedor existente, preseleccionar sus artículos actuales
+        if self.instance and self.instance.pk:
+            with connection.cursor() as cur:
+                cur.execute(
+                    "SELECT articulo_id FROM proyecto.proveedor_articulo WHERE proveedor_id = %s",
+                    [self.instance.pk]
+                )
+                ids_actuales = [row[0] for row in cur.fetchall()]
+            self.fields['articulos'].initial = ids_actuales
+
+    def clean_articulos(self):
+        articulos = self.cleaned_data.get('articulos')
+        if not articulos or articulos.count() == 0:
+            raise forms.ValidationError('Es obligatorio asignar al menos un producto que surta el proveedor.')
+        return articulos
 
     def clean_correo(self):
         return (self.cleaned_data.get('correo') or '').strip() or None
@@ -275,3 +306,142 @@ class AjusteInventarioForm(forms.Form):
         max_length=255,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Motivo del ajuste físico (merma, conteo cíclico, etc.)'})
     )
+
+
+
+REGEX_CORREO_ESTRICTO = re.compile(r'^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$')
+
+
+class CorreoValidadoMixin:
+    """Valida formato estricto con @, dominio con TLD y unicidad en el modelo."""
+
+    def clean_correo(self):
+        raw = self.cleaned_data.get('correo')
+        if raw is None:
+            return None
+
+        correo = raw.strip().lower()
+        if not correo:
+            return None
+
+        if '@' not in correo:
+            raise ValidationError('El correo electrónico debe incluir el símbolo "@".')
+
+        if '..' in correo:
+            raise ValidationError('El correo electrónico no puede contener puntos consecutivos.')
+
+        try:
+            validate_email(correo)
+        except ValidationError:
+            raise ValidationError('Ingresa un correo electrónico válido (ejemplo: usuario@dominio.com).')
+
+        if not REGEX_CORREO_ESTRICTO.match(correo):
+            raise ValidationError('El dominio del correo debe incluir una extensión válida (ejemplo: .com, .mx).')
+
+        modelo = self._meta.model
+        qs = modelo.objects.filter(correo__iexact=correo)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError('Este correo electrónico ya está registrado en otro registro.')
+
+        return correo
+
+
+def _widget_correo(placeholder='correo@ejemplo.com'):
+    return forms.EmailInput(attrs={
+        'class': 'form-control',
+        'placeholder': placeholder,
+        'pattern': r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$',
+        'title': 'Debe incluir @ y un dominio válido (ejemplo: usuario@dominio.com)',
+    })
+
+
+class ClienteForm(CorreoValidadoMixin, forms.ModelForm):
+    correo = forms.CharField(required=False, widget=_widget_correo('cliente@ejemplo.com'))
+
+    class Meta:
+        model = Clientes
+        fields = ['nombre', 'apellido_paterno', 'apellido_materno', 'telefono', 'rfc', 'correo', 'direccion']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control'}),
+            'apellido_paterno': forms.TextInput(attrs={'class': 'form-control'}),
+            'apellido_materno': forms.TextInput(attrs={'class': 'form-control'}),
+            'telefono': forms.TextInput(attrs={'class': 'form-control'}),
+            'rfc': forms.TextInput(attrs={'class': 'form-control text-uppercase'}),
+            'direccion': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+        }
+
+
+class EmpleadoForm(CorreoValidadoMixin, forms.ModelForm):
+    correo = forms.CharField(required=False, widget=_widget_correo('empleado@italika.com'))
+
+    class Meta:
+        model = Empleados
+        fields = ['nombre', 'apellido_paterno', 'apellido_materno', 'puesto', 'nss', 'telefono', 'correo', 'activo']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control'}),
+            'apellido_paterno': forms.TextInput(attrs={'class': 'form-control'}),
+            'apellido_materno': forms.TextInput(attrs={'class': 'form-control'}),
+            'puesto': forms.TextInput(attrs={'class': 'form-control'}),
+            'nss': forms.TextInput(attrs={'class': 'form-control'}),
+            'telefono': forms.TextInput(attrs={'class': 'form-control'}),
+            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+
+class ProveedorForm(CorreoValidadoMixin, forms.ModelForm):
+    correo = forms.CharField(required=False, widget=_widget_correo('ventas@proveedor.com'))
+
+    class Meta:
+        model = Proveedores
+        fields = ['nombre', 'rfc', 'telefono', 'correo', 'direccion', 'activo']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Razón social o nombre comercial'}),
+            'rfc': forms.TextInput(attrs={'class': 'form-control text-uppercase', 'placeholder': 'XAXX010101000'}),
+            'telefono': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '7711234567'}),
+            'direccion': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Dirección fiscal o bodega'}),
+            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+
+class ArticuloForm(forms.ModelForm):
+    UNIDADES = [
+        ('PZ', 'Pieza (PZ)'),
+        ('L', 'Litro (L)'),
+        ('KG', 'Kilogramo (KG)'),
+        ('JGO', 'Juego (JGO)'),
+    ]
+    unidad_medida = forms.ChoiceField(
+        choices=UNIDADES,
+        widget=forms.Select(attrs={'class': 'form-select'})
+    )
+
+    class Meta:
+        model = Articulos
+        fields = [
+            'sku', 'nombre', 'descripcion', 'categoria',
+            'unidad_medida', 'precio_venta', 'costo_referencia',
+            'stock_minimo', 'activo'
+        ]
+        widgets = {
+            'sku': forms.TextInput(attrs={'class': 'form-control text-uppercase', 'placeholder': 'Ej. ITK-BUJ-001'}),
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre de la refacción'}),
+            'descripcion': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'categoria': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. Motor, Frenos, Lubricantes'}),
+            'precio_venta': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'costo_referencia': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'stock_minimo': forms.NumberInput(attrs={'class': 'form-control', 'step': '1', 'min': '0'}),
+            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+    def clean_sku(self):
+        sku = (self.cleaned_data.get('sku') or '').strip().upper()
+        if not sku:
+            raise ValidationError('El SKU es obligatorio.')
+        qs = Articulos.objects.filter(sku__iexact=sku)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError(f'El SKU "{sku}" ya existe en el catálogo.')
+        return sku

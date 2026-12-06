@@ -127,8 +127,7 @@ class ProveedorArticulo(models.Model):
     articulo = models.ForeignKey(
         Articulos, models.DO_NOTHING, db_column='articulo_id'
     )
-    codigo_proveedor = models.CharField(max_length=80, blank=True, null=True)
-    costo_ultima_compra = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    
 
     class Meta:
         managed = False

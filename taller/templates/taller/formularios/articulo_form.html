@@ -1,37 +1,187 @@
 ﻿{% extends 'taller/base.html' %}
-{% block titulo %}{{ titulo }} | Italika CESIT{% endblock %}
+
+{% block titulo %}{{ titulo|default:"Refacción" }} | Italika CESIT{% endblock %}
+
 {% block contenido %}
 <div class="container py-4">
-    <div class="card card-cesit mx-auto" style="max-width: 720px;">
-        <div class="card-header bg-white p-4">
-            <h3 class="fw-bold mb-0">{{ titulo }}</h3>
-        </div>
-        <div class="card-body p-4">
-            <form method="POST">
-                {% csrf_token %}
-                {{ formulario.non_field_errors }}
-                {% for field in formulario %}
-                <div class="mb-3">
-                    {% if field.field.widget.input_type == 'checkbox' %}
-                        <div class="form-check">
-                            {{ field }}
-                            <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        </div>
-                    {% else %}
-                        <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">{{ titulo|default:"Registrar Refacción / Artículo" }}</h5>
+                    <a href="{% url 'lista_articulos' %}" class="btn btn-outline-light btn-sm">Volver</a>
+                </div>
+
+                <div class="card-body p-4">
+                    {% if messages %}
+                        {% for message in messages %}
+                            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                            </div>
+                        {% endfor %}
                     {% endif %}
-                    {% for error in field.errors %}
-                        <div class="text-danger small mt-1">{{ error }}</div>
-                    {% endfor %}
+
+                    <form method="post" novalidate>
+                        {% csrf_token %}
+
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ formulario.sku.id_for_label }}">SKU *</label>
+                                {{ formulario.sku }}
+                                {% if formulario.sku.errors %}<div class="text-danger small mt-1">{{ formulario.sku.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="{{ formulario.nombre.id_for_label }}">Nombre de la Refacción *</label>
+                                {{ formulario.nombre }}
+                                {% if formulario.nombre.errors %}<div class="text-danger small mt-1">{{ formulario.nombre.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="{{ formulario.categoria.id_for_label }}">Categoría *</label>
+                                {{ formulario.categoria }}
+                                {% if formulario.categoria.errors %}<div class="text-danger small mt-1">{{ formulario.categoria.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="{{ formulario.unidad_medida.id_for_label }}">Unidad de Medida *</label>
+                                {{ formulario.unidad_medida }}
+                                {% if formulario.unidad_medida.errors %}<div class="text-danger small mt-1">{{ formulario.unidad_medida.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ formulario.precio_venta.id_for_label }}">Precio de Venta ($) *</label>
+                                {{ formulario.precio_venta }}
+                                {% if formulario.precio_venta.errors %}<div class="text-danger small mt-1">{{ formulario.precio_venta.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ formulario.costo_referencia.id_for_label }}">Costo Referencia General ($)</label>
+                                {{ formulario.costo_referencia }}
+                                {% if formulario.costo_referencia.errors %}<div class="text-danger small mt-1">{{ formulario.costo_referencia.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ formulario.stock_minimo.id_for_label }}">Stock Mínimo *</label>
+                                {{ formulario.stock_minimo }}
+                                {% if formulario.stock_minimo.errors %}<div class="text-danger small mt-1">{{ formulario.stock_minimo.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="{{ formulario.descripcion.id_for_label }}">Descripción</label>
+                                {{ formulario.descripcion }}
+                            </div>
+
+                            {% if formulario.activo %}
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    {{ formulario.activo }}
+                                    <label class="form-check-label fw-semibold" for="{{ formulario.activo.id_for_label }}">Artículo activo en catálogo</label>
+                                </div>
+                            </div>
+                            {% endif %}
+
+                            <hr class="my-3">
+
+                            <!-- Asignación de proveedores y costo específico por proveedor -->
+                            <div class="col-12">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div>
+                                        <h6 class="fw-bold mb-0">Proveedores que surten esta refacción</h6>
+                                        <small class="text-muted">Opcional: marca los proveedores y define el costo específico de cada uno.</small>
+                                    </div>
+                                    <span id="badgeProvsArt" class="badge bg-secondary">0 asignados</span>
+                                </div>
+
+                                <input type="text" id="filtroProvsArticulo" class="form-control form-control-sm mb-2"
+                                       placeholder="Buscar proveedor por nombre o RFC...">
+
+                                <div class="table-responsive border rounded" style="max-height: 270px; overflow-y: auto;">
+                                    <table class="table table-sm table-hover align-middle mb-0">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th style="width: 45px;" class="text-center">Surte</th>
+                                                <th>Proveedor</th>
+                                                <th style="width: 190px;" class="text-end">Costo Proveedor ($)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbodyProvsArticulo">
+                                            {% for p in filas_proveedores %}
+                                            <tr class="fila-prov-art">
+                                                <td class="text-center">
+                                                    <input type="checkbox" class="form-check-input chk-prov-art"
+                                                           name="proveedor_chk[]" value="{{ p.id }}"
+                                                           {% if p.seleccionado %}checked{% endif %}>
+                                                </td>
+                                                <td>
+                                                    <span class="fw-semibold">{{ p.nombre }}</span>
+                                                    {% if p.rfc %}<small class="text-muted">({{ p.rfc }})</small>{% endif %}
+                                                    {% if not p.activo %}<span class="badge bg-warning text-dark">Inactivo</span>{% endif %}
+                                                </td>
+                                                <td>
+                                                    <input type="number" step="0.01" min="0"
+                                                           name="costo_proveedor_{{ p.id }}"
+                                                           value="{{ p.costo }}"
+                                                           class="form-control form-control-sm text-end input-costo-prov"
+                                                           placeholder="Opcional"
+                                                           {% if not p.seleccionado %}disabled{% endif %}>
+                                                </td>
+                                            </tr>
+                                            {% empty %}
+                                            <tr>
+                                                <td colspan="3" class="text-center text-muted py-3">
+                                                    No hay proveedores registrados todavía.
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 mt-4">
+                            <a href="{% url 'lista_articulos' %}" class="btn btn-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-primary px-4">Guardar Refacción</button>
+                        </div>
+                    </form>
                 </div>
-                {% endfor %}
-                <div class="d-flex gap-2 mt-4">
-                    <button type="submit" class="btn btn-cesit"><i class="bi bi-save me-1"></i> Guardar Registro</button>
-                    <a href="javascript:history.back()" class="btn btn-outline-secondary">Cancelar</a>
-                </div>
-            </form>
+            </div>
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const tbody = document.getElementById('tbodyProvsArticulo');
+    const filtro = document.getElementById('filtroProvsArticulo');
+    const badge = document.getElementById('badgeProvsArt');
+
+    function actualizarEstado() {
+        const marcados = tbody.querySelectorAll('.chk-prov-art:checked').length;
+        badge.textContent = `${marcados} asignado${marcados === 1 ? '' : 's'}`;
+        badge.className = marcados > 0 ? 'badge bg-success' : 'badge bg-secondary';
+    }
+
+    tbody?.addEventListener('change', (e) => {
+        if (e.target.classList.contains('chk-prov-art')) {
+            const fila = e.target.closest('tr');
+            const inpCosto = fila.querySelector('.input-costo-prov');
+            inpCosto.disabled = !e.target.checked;
+            if (!e.target.checked) inpCosto.value = '';
+            actualizarEstado();
+        }
+    });
+
+    filtro?.addEventListener('input', () => {
+        const q = filtro.value.toLowerCase().trim();
+        tbody.querySelectorAll('tr.fila-prov-art').forEach(tr => {
+            tr.hidden = q !== '' && !tr.textContent.toLowerCase().includes(q);
+        });
+    });
+
+    actualizarEstado();
+});
+</script>
 {% endblock %}

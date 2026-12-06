@@ -1,10 +1,11 @@
-from decimal import Decimal
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib import messages
-from django.db import DatabaseError, IntegrityError
-from django.utils import timezone
 import json
 from decimal import Decimal, InvalidOperation
+from django.http import JsonResponse
+from django.db.models import Q
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages
+from django.db import connection, transaction, DatabaseError, IntegrityError
+from django.utils import timezone
 
 from .models import (
     Clientes, Empleados, Motocicletas, Articulos, Proveedores,
@@ -46,7 +47,335 @@ def buscar(request):
     resultados['seccion'] = 'inicio'
     return render(request, 'taller/buscar.html', resultados)
 
+def _parsear_asociaciones_costo(post_data, chk_name, prefijo_costo):
+    """
+    Lee checkboxes marcados (ej. 'proveedor_chk[]') y su costo opcional
+    (ej. 'costo_proveedor_<id>'), devolviendo [(id_int, Decimal | None), ...].
+    """
+    ids_raw = post_data.getlist(chk_name)
+    asociaciones = []
+    vistos = set()
 
+    for raw_id in ids_raw:
+        item_id = int(raw_id)
+        if item_id in vistos:
+            continue
+        vistos.add(item_id)
+
+        raw_costo = (post_data.get(f'{prefijo_costo}{item_id}') or '').strip()
+        if raw_costo == '':
+            costo_val = None
+        else:
+            costo_val = Decimal(raw_costo)
+            if costo_val < Decimal('0.00'):
+                raise ValueError('Los costos por proveedor no pueden ser negativos.')
+
+        asociaciones.append((item_id, costo_val))
+
+    return asociaciones
+
+
+def _obtener_filas_proveedores_articulo(articulo_id=None, post_data=None):
+    """Construye la lista de proveedores con estado marcado y costo para articulo_form.html."""
+    vinculados = {}
+    if articulo_id:
+        with connection.cursor() as cur:
+            cur.execute("""
+                SELECT proveedor_id, costo_ultima_compra
+                FROM proyecto.proveedor_articulo
+                WHERE articulo_id = %s
+            """, [articulo_id])
+            for pid, costo in cur.fetchall():
+                vinculados[pid] = f"{Decimal(costo):.2f}" if costo is not None else ''
+
+    if post_data is not None:
+        marcados = {int(x) for x in post_data.getlist('proveedor_chk[]')}
+    else:
+        marcados = set(vinculados.keys())
+
+    proveedores_qs = Proveedores.objects.filter(
+        Q(activo=True) | Q(proveedor_id__in=marcados)
+    ).order_by('nombre')
+
+    filas = []
+    for p in proveedores_qs:
+        if post_data is not None:
+            costo_str = (post_data.get(f'costo_proveedor_{p.proveedor_id}') or '').strip()
+        else:
+            costo_str = vinculados.get(p.proveedor_id, '')
+        filas.append({
+            'id': p.proveedor_id,
+            'nombre': p.nombre,
+            'rfc': p.rfc or '',
+            'activo': p.activo,
+            'seleccionado': p.proveedor_id in marcados,
+            'costo': costo_str,
+        })
+    return filas
+
+
+def _obtener_filas_articulos_proveedor(proveedor_id=None, post_data=None):
+    """Construye la lista de artículos con estado marcado y costo para proveedor_form.html."""
+    vinculados = {}
+    if proveedor_id:
+        with connection.cursor() as cur:
+            cur.execute("""
+                SELECT articulo_id, costo_ultima_compra
+                FROM proyecto.proveedor_articulo
+                WHERE proveedor_id = %s
+            """, [proveedor_id])
+            for aid, costo in cur.fetchall():
+                vinculados[aid] = f"{Decimal(costo):.2f}" if costo is not None else ''
+
+    if post_data is not None:
+        marcados = {int(x) for x in post_data.getlist('articulo_chk[]')}
+    else:
+        marcados = set(vinculados.keys())
+
+    articulos_qs = Articulos.objects.filter(
+        Q(activo=True) | Q(articulo_id__in=marcados)
+    ).order_by('nombre')
+
+    filas = []
+    for a in articulos_qs:
+        if post_data is not None:
+            costo_str = (post_data.get(f'costo_articulo_{a.articulo_id}') or '').strip()
+        else:
+            costo_str = vinculados.get(a.articulo_id, '')
+        filas.append({
+            'id': a.articulo_id,
+            'sku': a.sku,
+            'nombre': a.nombre,
+            'categoria': a.categoria,
+            'costo_referencia': f"{a.costo_referencia:.2f}",
+            'seleccionado': a.articulo_id in marcados,
+            'costo': costo_str,
+        })
+    return filas
+
+
+def registrar_articulo(request):
+    es_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+
+    if request.method == 'POST':
+        form = ArticuloForm(request.POST)
+        if form.is_valid():
+            try:
+                asociaciones = _parsear_asociaciones_costo(
+                    request.POST, 'proveedor_chk[]', 'costo_proveedor_'
+                )
+                with transaction.atomic():
+                    art = form.save()
+                    if asociaciones:
+                        with connection.cursor() as cur:
+                            for pid, costo_val in asociaciones:
+                                cur.execute("""
+                                    INSERT INTO proyecto.proveedor_articulo
+                                        (proveedor_id, articulo_id, costo_ultima_compra)
+                                    VALUES (%s, %s, %s)
+                                    ON CONFLICT (proveedor_id, articulo_id)
+                                    DO UPDATE SET costo_ultima_compra = EXCLUDED.costo_ultima_compra
+                                """, [pid, art.articulo_id, costo_val])
+
+                if es_ajax:
+                    return JsonResponse({
+                        'ok': True,
+                        'articulo': {
+                            'id': art.articulo_id,
+                            'sku': art.sku,
+                            'nombre': art.nombre,
+                            'categoria': art.categoria,
+                            'costo_referencia': f"{art.costo_referencia:.2f}",
+                        }
+                    })
+
+                messages.success(
+                    request,
+                    f'Refacción [{art.sku}] registrada con {len(asociaciones)} proveedor(es) vinculado(s).'
+                )
+                return redirect('lista_articulos')
+
+            except (ValueError, InvalidOperation) as err:
+                if es_ajax:
+                    return JsonResponse({'ok': False, 'error_general': str(err)}, status=400)
+                messages.error(request, str(err))
+            except IntegrityError:
+                if es_ajax:
+                    return JsonResponse({'ok': False, 'error_general': 'El SKU ingresado ya existe.'}, status=400)
+                messages.error(request, 'El SKU ingresado ya existe en el catálogo.')
+        elif es_ajax:
+            return JsonResponse({'ok': False, 'errors': form.errors}, status=400)
+    else:
+        form = ArticuloForm()
+
+    filas_proveedores = _obtener_filas_proveedores_articulo(
+        post_data=request.POST if request.method == 'POST' else None
+    )
+    return render(request, 'taller/formularios/articulo_form.html', {
+        'formulario': form,
+        'titulo': 'Registrar Refacción / Artículo',
+        'filas_proveedores': filas_proveedores,
+        'seccion': 'articulos',
+    })
+
+
+def editar_articulo(request, articulo_id):
+    articulo = get_object_or_404(Articulos, articulo_id=articulo_id)
+
+    if request.method == 'POST':
+        form = ArticuloForm(request.POST, instance=articulo)
+        if form.is_valid():
+            try:
+                asociaciones = _parsear_asociaciones_costo(
+                    request.POST, 'proveedor_chk[]', 'costo_proveedor_'
+                )
+                ids_nuevos = [pid for pid, _ in asociaciones]
+
+                with transaction.atomic():
+                    art = form.save()
+                    with connection.cursor() as cur:
+                        if ids_nuevos:
+                            cur.execute("""
+                                DELETE FROM proyecto.proveedor_articulo
+                                WHERE articulo_id = %s AND NOT (proveedor_id = ANY(%s))
+                            """, [art.articulo_id, ids_nuevos])
+                        else:
+                            cur.execute("""
+                                DELETE FROM proyecto.proveedor_articulo
+                                WHERE articulo_id = %s
+                            """, [art.articulo_id])
+
+                        for pid, costo_val in asociaciones:
+                            cur.execute("""
+                                INSERT INTO proyecto.proveedor_articulo
+                                    (proveedor_id, articulo_id, costo_ultima_compra)
+                                VALUES (%s, %s, %s)
+                                ON CONFLICT (proveedor_id, articulo_id)
+                                DO UPDATE SET costo_ultima_compra = EXCLUDED.costo_ultima_compra
+                            """, [pid, art.articulo_id, costo_val])
+
+                messages.success(request, f'Artículo [{articulo.sku}] y sus proveedores fueron actualizados.')
+                return redirect('lista_articulos')
+            except (ValueError, InvalidOperation) as err:
+                messages.error(request, str(err))
+            except IntegrityError:
+                messages.error(request, 'Conflicto de SKU duplicado.')
+    else:
+        form = ArticuloForm(instance=articulo)
+
+    filas_proveedores = _obtener_filas_proveedores_articulo(
+        articulo_id=articulo.articulo_id,
+        post_data=request.POST if request.method == 'POST' else None
+    )
+    return render(request, 'taller/formularios/articulo_form.html', {
+        'formulario': form,
+        'titulo': f'Editar Refacción [{articulo.sku}]',
+        'filas_proveedores': filas_proveedores,
+        'seccion': 'articulos',
+    })
+
+
+def registrar_proveedor(request):
+    if request.method == 'POST':
+        form = ProveedorForm(request.POST)
+        if form.is_valid():
+            try:
+                asociaciones = _parsear_asociaciones_costo(
+                    request.POST, 'articulo_chk[]', 'costo_articulo_'
+                )
+                if not asociaciones:
+                    raise ValueError('Debes marcar al menos un producto que surta este proveedor.')
+
+                with transaction.atomic():
+                    prov = form.save()
+                    with connection.cursor() as cur:
+                        for art_id, costo_val in asociaciones:
+                            cur.execute("""
+                                INSERT INTO proyecto.proveedor_articulo
+                                    (proveedor_id, articulo_id, costo_ultima_compra)
+                                VALUES (%s, %s, %s)
+                                ON CONFLICT (proveedor_id, articulo_id)
+                                DO UPDATE SET costo_ultima_compra = EXCLUDED.costo_ultima_compra
+                            """, [prov.proveedor_id, art_id, costo_val])
+
+                messages.success(
+                    request,
+                    f'Proveedor "{prov.nombre}" registrado con {len(asociaciones)} producto(s).'
+                )
+                return redirect('lista_proveedores')
+            except (ValueError, InvalidOperation) as err:
+                messages.error(request, str(err))
+            except IntegrityError:
+                messages.error(request, 'RFC o correo ya asignado a otro proveedor.')
+    else:
+        form = ProveedorForm()
+
+    filas_articulos = _obtener_filas_articulos_proveedor(
+        post_data=request.POST if request.method == 'POST' else None
+    )
+    return render(request, 'taller/formularios/proveedor_form.html', {
+        'formulario': form,
+        'titulo': 'Registrar Proveedor de Refacciones',
+        'filas_articulos': filas_articulos,
+        'articulo_modal_form': ArticuloForm(),
+        'seccion': 'compras',
+    })
+
+
+def editar_proveedor(request, proveedor_id):
+    proveedor = get_object_or_404(Proveedores, proveedor_id=proveedor_id)
+
+    if request.method == 'POST':
+        form = ProveedorForm(request.POST, instance=proveedor)
+        if form.is_valid():
+            try:
+                asociaciones = _parsear_asociaciones_costo(
+                    request.POST, 'articulo_chk[]', 'costo_articulo_'
+                )
+                if not asociaciones:
+                    raise ValueError('Debes mantener al menos un producto asignado a este proveedor.')
+
+                ids_nuevos = [art_id for art_id, _ in asociaciones]
+                with transaction.atomic():
+                    prov = form.save()
+                    with connection.cursor() as cur:
+                        cur.execute("""
+                            DELETE FROM proyecto.proveedor_articulo
+                            WHERE proveedor_id = %s AND NOT (articulo_id = ANY(%s))
+                        """, [prov.proveedor_id, ids_nuevos])
+
+                        for art_id, costo_val in asociaciones:
+                            cur.execute("""
+                                INSERT INTO proyecto.proveedor_articulo
+                                    (proveedor_id, articulo_id, costo_ultima_compra)
+                                VALUES (%s, %s, %s)
+                                ON CONFLICT (proveedor_id, articulo_id)
+                                DO UPDATE SET costo_ultima_compra = EXCLUDED.costo_ultima_compra
+                            """, [prov.proveedor_id, art_id, costo_val])
+
+                messages.success(
+                    request,
+                    f'Proveedor "{prov.nombre}" actualizado con {len(asociaciones)} producto(s).'
+                )
+                return redirect('lista_proveedores')
+            except (ValueError, InvalidOperation) as err:
+                messages.error(request, str(err))
+            except IntegrityError:
+                messages.error(request, 'RFC o correo ya asignado a otro proveedor.')
+    else:
+        form = ProveedorForm(instance=proveedor)
+
+    filas_articulos = _obtener_filas_articulos_proveedor(
+        proveedor_id=proveedor.proveedor_id,
+        post_data=request.POST if request.method == 'POST' else None
+    )
+    return render(request, 'taller/formularios/proveedor_form.html', {
+        'formulario': form,
+        'titulo': f'Editar Proveedor: {proveedor.nombre}',
+        'filas_articulos': filas_articulos,
+        'articulo_modal_form': ArticuloForm(),
+        'seccion': 'compras',
+    })
 # ==========================================
 # CLIENTES Y MOTOCICLETAS
 # ==========================================
@@ -134,43 +463,10 @@ def lista_articulos(request):
     return render(request, 'taller/articulos.html', {'articulos': articulos, 'seccion': 'articulos'})
 
 
-def registrar_articulo(request):
-    if request.method == 'POST':
-        form = ArticuloForm(request.POST)
-        if form.is_valid():
-            try:
-                art = form.save()
-                messages.success(request, f'Refacción [{art.sku}] registrada.')
-                return redirect('lista_articulos')
-            except IntegrityError:
-                messages.error(request, 'El SKU ingresado ya existe en el catálogo.')
-    else:
-        form = ArticuloForm()
-    return render(request, 'taller/formularios/articulo_form.html', {
-        'formulario': form,
-        'titulo': 'Registrar Refacción / Artículo',
-        'seccion': 'articulos',
-    })
 
 
-def editar_articulo(request, articulo_id):
-    articulo = get_object_or_404(Articulos, articulo_id=articulo_id)
-    if request.method == 'POST':
-        form = ArticuloForm(request.POST, instance=articulo)
-        if form.is_valid():
-            try:
-                form.save()
-                messages.success(request, f'Artículo [{articulo.sku}] actualizado.')
-                return redirect('lista_articulos')
-            except IntegrityError:
-                messages.error(request, 'Conflicto de SKU duplicado.')
-    else:
-        form = ArticuloForm(instance=articulo)
-    return render(request, 'taller/formularios/articulo_form.html', {
-        'formulario': form,
-        'titulo': f'Editar Refacción [{articulo.sku}]',
-        'seccion': 'articulos',
-    })
+
+
 
 
 def movimientos_inventario(request):
@@ -207,23 +503,9 @@ def lista_proveedores(request):
     return render(request, 'taller/proveedores.html', {'proveedores': proveedores, 'seccion': 'compras'})
 
 
-def registrar_proveedor(request):
-    if request.method == 'POST':
-        form = ProveedorForm(request.POST)
-        if form.is_valid():
-            try:
-                prov = form.save()
-                messages.success(request, f'Proveedor {prov.nombre} registrado.')
-                return redirect('lista_proveedores')
-            except IntegrityError:
-                messages.error(request, 'RFC o correo ya asignado a otro proveedor.')
-    else:
-        form = ProveedorForm()
-    return render(request, 'taller/formularios/proveedor_form.html', {
-        'formulario': form,
-        'titulo': 'Registrar Proveedor de Refacciones',
-        'seccion': 'compras',
-    })
+
+
+
 
 
 def lista_empleados(request):
@@ -443,34 +725,51 @@ def lista_compras(request):
 def registrar_compra(request):
     proveedores = Proveedores.objects.filter(activo=True).order_by('nombre')
     empleados = Empleados.objects.filter(activo=True).order_by('nombre')
-    articulos = Articulos.objects.filter(activo=True).order_by('nombre')
+
+    # Obtener relación proveedor -> artículos que surte
+    catalogo_por_proveedor = {}
+    with connection.cursor() as cur:
+        cur.execute("""
+            SELECT pa.proveedor_id, a.articulo_id, a.sku, a.nombre, COALESCE(a.costo_referencia, 0)
+            FROM proyecto.proveedor_articulo pa
+            INNER JOIN proyecto.articulos a ON a.articulo_id = pa.articulo_id
+            WHERE a.activo = TRUE
+            ORDER BY a.nombre
+        """)
+        for prov_id, art_id, sku, nombre, costo in cur.fetchall():
+            catalogo_por_proveedor.setdefault(str(prov_id), []).append({
+                'id': art_id,
+                'sku': sku or '',
+                'nombre': nombre,
+                'costo': f"{Decimal(costo):.2f}",
+            })
 
     if request.method == 'POST':
-        proveedor_id = request.POST.get('proveedor')
-        empleado_id = request.POST.get('empleado')
-        observaciones = (request.POST.get('observaciones') or '').strip() or None
-        recibir_ahora = request.POST.get('recibir_ahora') == '1'
+        proveedor_id = request.POST.get('proveedor_id')
+        empleado_id = request.POST.get('empleado_id')
+        observaciones = request.POST.get('observaciones', '')
+        recibir_ahora = request.POST.get('recibir_ahora') == 'on'
 
-        articulos_ids = request.POST.getlist('articulo[]')
+        articulos_ids = request.POST.getlist('articulo_id[]')
         cantidades = request.POST.getlist('cantidad[]')
-        costos = request.POST.getlist('costo[]')
-
-        if not proveedor_id or not empleado_id or not articulos_ids:
-            messages.error(request, 'Completa proveedor, empleado y al menos un artículo.')
-            return redirect('registrar_compra')
-
-        if len(set(articulos_ids)) != len(articulos_ids):
-            messages.error(request, 'No repitas artículos en la orden de compra.')
-            return redirect('registrar_compra')
+        costos = request.POST.getlist('costo_unitario[]')
 
         try:
-            if not (len(articulos_ids) == len(cantidades) == len(costos)):
-                raise ValueError('Datos incompletos en las líneas de compra.')
+            if not proveedor_id:
+                raise ValueError('Debes seleccionar un proveedor.')
+
+            permitidos = {item['id'] for item in catalogo_por_proveedor.get(str(proveedor_id), [])}
+            if not permitidos:
+                raise ValueError('El proveedor seleccionado no tiene productos asignados en su catálogo.')
 
             lineas = [(int(a), int(c), Decimal(p)) for a, c, p in zip(articulos_ids, cantidades, costos)]
+            if not lineas:
+                raise ValueError('Agrega al menos una línea de compra.')
 
+            if any(a not in permitidos for a, _, _ in lineas):
+                raise ValueError('Uno o más productos seleccionados no son surtidos por este proveedor.')
             if any(c <= 0 for _, c, _ in lineas):
-                raise ValueError('Todas las cantidades de compra deben ser mayores a cero.')
+                raise ValueError('Todas las cantidades deben ser mayores a cero.')
             if any(p <= Decimal('0.00') for _, _, p in lineas):
                 raise ValueError('Todos los costos unitarios deben ser mayores a $0.00.')
 
@@ -481,10 +780,7 @@ def registrar_compra(request):
                 observaciones=observaciones,
                 recibir_ahora=recibir_ahora,
             )
-            if recibir_ahora:
-                messages.success(request, f'Compra #{compra_id} recibida. Existencias y costos actualizados.')
-            else:
-                messages.info(request, f'Compra #{compra_id} guardada en BORRADOR.')
+            messages.success(request, f'Compra #{compra_id} registrada correctamente.')
             return redirect('detalle_compra', compra_id=compra_id)
         except (ValueError, InvalidOperation, DatabaseError) as err:
             messages.error(request, f'Error al registrar compra: {err}')
@@ -493,7 +789,7 @@ def registrar_compra(request):
     return render(request, 'taller/formularios/registrar_compra.html', {
         'proveedores': proveedores,
         'empleados': empleados,
-        'articulos': articulos,
+        'catalogo_proveedor_json': json.dumps(catalogo_por_proveedor),
         'seccion': 'compras',
     })
 

@@ -1,37 +1,332 @@
 ﻿{% extends 'taller/base.html' %}
-{% block titulo %}{{ titulo }} | Italika CESIT{% endblock %}
+
+{% block titulo %}{{ titulo|default:"Registrar Proveedor" }} | Italika CESIT{% endblock %}
+
 {% block contenido %}
 <div class="container py-4">
-    <div class="card card-cesit mx-auto" style="max-width: 720px;">
-        <div class="card-header bg-white p-4">
-            <h3 class="fw-bold mb-0">{{ titulo }}</h3>
-        </div>
-        <div class="card-body p-4">
-            <form method="POST">
-                {% csrf_token %}
-                {{ formulario.non_field_errors }}
-                {% for field in formulario %}
-                <div class="mb-3">
-                    {% if field.field.widget.input_type == 'checkbox' %}
-                        <div class="form-check">
-                            {{ field }}
-                            <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        </div>
-                    {% else %}
-                        <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                    {% endif %}
-                    {% for error in field.errors %}
-                        <div class="text-danger small mt-1">{{ error }}</div>
-                    {% endfor %}
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">{{ titulo|default:"Registrar Proveedor de Refacciones" }}</h5>
+                    <a href="{% url 'lista_proveedores' %}" class="btn btn-outline-light btn-sm">Volver</a>
                 </div>
-                {% endfor %}
-                <div class="d-flex gap-2 mt-4">
-                    <button type="submit" class="btn btn-cesit"><i class="bi bi-save me-1"></i> Guardar Registro</button>
-                    <a href="javascript:history.back()" class="btn btn-outline-secondary">Cancelar</a>
+
+                <div class="card-body p-4">
+                    {% if messages %}
+                        {% for message in messages %}
+                            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+
+                    <form method="post" id="formProveedor" novalidate>
+                        {% csrf_token %}
+
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="{{ formulario.nombre.id_for_label }}">Nombre o Razón Social *</label>
+                                {{ formulario.nombre }}
+                                {% if formulario.nombre.errors %}<div class="text-danger small mt-1">{{ formulario.nombre.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ formulario.rfc.id_for_label }}">RFC</label>
+                                {{ formulario.rfc }}
+                                {% if formulario.rfc.errors %}<div class="text-danger small mt-1">{{ formulario.rfc.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="{{ formulario.telefono.id_for_label }}">Teléfono *</label>
+                                {{ formulario.telefono }}
+                                {% if formulario.telefono.errors %}<div class="text-danger small mt-1">{{ formulario.telefono.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="{{ formulario.correo.id_for_label }}">Correo Electrónico</label>
+                                {{ formulario.correo }}
+                                {% if formulario.correo.errors %}<div class="text-danger small mt-1">{{ formulario.correo.errors }}</div>{% endif %}
+                            </div>
+
+                            {% if formulario.direccion %}
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="{{ formulario.direccion.id_for_label }}">Dirección</label>
+                                {{ formulario.direccion }}
+                            </div>
+                            {% endif %}
+
+                            {% if formulario.activo %}
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    {{ formulario.activo }}
+                                    <label class="form-check-label fw-semibold" for="{{ formulario.activo.id_for_label }}">Proveedor activo</label>
+                                </div>
+                            </div>
+                            {% endif %}
+
+                            <hr class="my-3">
+
+                            <!-- Tabla de productos que surte con costo individual + botón de alta rápida -->
+                            <div class="col-12">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <div>
+                                        <h6 class="fw-bold mb-0">Productos / Refacciones que surte *</h6>
+                                        <small class="text-muted">Marca los productos y asigna el precio cotizado por este proveedor.</small>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span id="contadorSeleccionados" class="badge bg-danger">0 seleccionados</span>
+                                        <button type="button" class="btn btn-outline-success btn-sm"
+                                                data-bs-toggle="modal" data-bs-target="#modalNuevoArticuloRapido">
+                                            + Nuevo artículo rápido
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="input-group input-group-sm mb-2">
+                                    <input type="text" id="filtroArticulosProv" class="form-control"
+                                           placeholder="Buscar producto por SKU, nombre o categoría...">
+                                    <button type="button" id="btnLimpiarFiltro" class="btn btn-outline-secondary">Limpiar</button>
+                                </div>
+
+                                <div class="table-responsive border rounded" style="max-height: 300px; overflow-y: auto;">
+                                    <table class="table table-sm table-hover align-middle mb-0">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th style="width: 45px;" class="text-center">Surte</th>
+                                                <th>Producto / SKU</th>
+                                                <th style="width: 195px;" class="text-end">Costo Proveedor ($)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbodyArticulosProveedor">
+                                            {% for a in filas_articulos %}
+                                            <tr class="fila-art-prov">
+                                                <td class="text-center">
+                                                    <input type="checkbox" class="form-check-input chk-art-prov"
+                                                           name="articulo_chk[]" value="{{ a.id }}"
+                                                           {% if a.seleccionado %}checked{% endif %}>
+                                                </td>
+                                                <td>
+                                                    <span class="badge bg-light text-dark border">{{ a.sku }}</span>
+                                                    <span class="fw-semibold ms-1">{{ a.nombre }}</span>
+                                                    <small class="text-muted d-block">Categoría: {{ a.categoria }} | Ref. general: ${{ a.costo_referencia }}</small>
+                                                </td>
+                                                <td>
+                                                    <input type="number" step="0.01" min="0"
+                                                           name="costo_articulo_{{ a.id }}"
+                                                           value="{{ a.costo }}"
+                                                           class="form-control form-control-sm text-end input-costo-art"
+                                                           placeholder="Opcional"
+                                                           {% if not a.seleccionado %}disabled{% endif %}>
+                                                </td>
+                                            </tr>
+                                            {% empty %}
+                                            <tr id="filaVaciaArticulos">
+                                                <td colspan="3" class="text-center text-muted py-3">
+                                                    No hay artículos en el catálogo. Usa "+ Nuevo artículo rápido" para crear uno.
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <div id="errorArticulosClient" class="alert alert-danger py-2 px-3 small mt-2 d-none">
+                                    Debes seleccionar al menos un producto que surta este proveedor antes de guardar.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 mt-4">
+                            <a href="{% url 'lista_proveedores' %}" class="btn btn-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-primary px-4">Guardar Proveedor</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Alta rápida de artículo usando la validación oficial de ArticuloForm -->
+<div class="modal fade" id="modalNuevoArticuloRapido" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title">Nuevo Artículo Rápido al Catálogo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formArticuloModal" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="activo" value="on">
+                <div class="modal-body">
+                    <div id="erroresModalArticulo" class="alert alert-danger small d-none"></div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">SKU *</label>
+                            {{ articulo_modal_form.sku }}
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold">Nombre *</label>
+                            {{ articulo_modal_form.nombre }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Categoría *</label>
+                            {{ articulo_modal_form.categoria }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Unidad de Medida *</label>
+                            {{ articulo_modal_form.unidad_medida }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Precio Venta Público ($) *</label>
+                            {{ articulo_modal_form.precio_venta }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Costo Compra ($) *</label>
+                            {{ articulo_modal_form.costo_referencia }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Stock Mínimo *</label>
+                            {{ articulo_modal_form.stock_minimo }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Descripción</label>
+                            {{ articulo_modal_form.descripcion }}
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" id="btnGuardarArticuloModal" class="btn btn-success">
+                        Crear y asignar al proveedor
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const formProveedor = document.getElementById('formProveedor');
+    const tbodyArt = document.getElementById('tbodyArticulosProveedor');
+    const inputFiltro = document.getElementById('filtroArticulosProv');
+    const btnLimpiarFiltro = document.getElementById('btnLimpiarFiltro');
+    const badgeContador = document.getElementById('contadorSeleccionados');
+    const alertaError = document.getElementById('errorArticulosClient');
+
+    function actualizarContador() {
+        const total = tbodyArt.querySelectorAll('.chk-art-prov:checked').length;
+        badgeContador.textContent = `${total} seleccionado${total === 1 ? '' : 's'}`;
+        badgeContador.className = total > 0 ? 'badge bg-success' : 'badge bg-danger';
+        if (total > 0) alertaError.classList.add('d-none');
+    }
+
+    tbodyArt?.addEventListener('change', (e) => {
+        if (e.target.classList.contains('chk-art-prov')) {
+            const fila = e.target.closest('tr');
+            const inpCosto = fila.querySelector('.input-costo-art');
+            inpCosto.disabled = !e.target.checked;
+            if (!e.target.checked) inpCosto.value = '';
+            actualizarContador();
+        }
+    });
+
+    inputFiltro?.addEventListener('input', () => {
+        const q = inputFiltro.value.toLowerCase().trim();
+        tbodyArt.querySelectorAll('tr.fila-art-prov').forEach(tr => {
+            tr.hidden = q !== '' && !tr.textContent.toLowerCase().includes(q);
+        });
+    });
+
+    btnLimpiarFiltro?.addEventListener('click', () => {
+        inputFiltro.value = '';
+        tbodyArt.querySelectorAll('tr.fila-art-prov').forEach(tr => tr.hidden = false);
+        inputFiltro.focus();
+    });
+
+    formProveedor?.addEventListener('submit', (e) => {
+        const total = tbodyArt.querySelectorAll('.chk-art-prov:checked').length;
+        if (total === 0) {
+            e.preventDefault();
+            alertaError.classList.remove('d-none');
+        }
+    });
+
+    // Envío AJAX del modal de nuevo artículo rápido
+    const formModal = document.getElementById('formArticuloModal');
+    const boxErroresModal = document.getElementById('erroresModalArticulo');
+    const btnGuardarModal = document.getElementById('btnGuardarArticuloModal');
+    const modalEl = document.getElementById('modalNuevoArticuloRapido');
+
+    formModal?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        boxErroresModal.classList.add('d-none');
+        boxErroresModal.innerHTML = '';
+        btnGuardarModal.disabled = true;
+
+        try {
+            const resp = await fetch("{% url 'registrar_articulo' %}", {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: new FormData(formModal),
+            });
+            const data = await resp.json();
+
+            if (!resp.ok || !data.ok) {
+                const mensajes = [];
+                if (data.error_general) mensajes.push(data.error_general);
+                if (data.errors) {
+                    for (const [campo, lista] of Object.entries(data.errors)) {
+                        mensajes.push(`<strong>${campo}:</strong> ${lista.join(', ')}`);
+                    }
+                }
+                boxErroresModal.innerHTML = mensajes.join('<br>') || 'Revisa los datos capturados.';
+                boxErroresModal.classList.remove('d-none');
+                return;
+            }
+
+            // Insertar el artículo recién creado al inicio de la tabla y marcarlo
+            document.getElementById('filaVaciaArticulos')?.remove();
+            const art = data.articulo;
+            const costoInicial = parseFloat(art.costo_referencia) > 0 ? art.costo_referencia : '';
+
+            const tr = document.createElement('tr');
+            tr.className = 'fila-art-prov table-success';
+            tr.innerHTML = `
+                <td class="text-center">
+                    <input type="checkbox" class="form-check-input chk-art-prov"
+                           name="articulo_chk[]" value="${art.id}" checked>
+                </td>
+                <td>
+                    <span class="badge bg-light text-dark border">${art.sku}</span>
+                    <span class="fw-semibold ms-1">${art.nombre}</span>
+                    <small class="text-muted d-block">Categoría: ${art.categoria} | Ref. general: $${art.costo_referencia}</small>
+                </td>
+                <td>
+                    <input type="number" step="0.01" min="0"
+                           name="costo_articulo_${art.id}"
+                           value="${costoInicial}"
+                           class="form-control form-control-sm text-end input-costo-art"
+                           placeholder="Opcional">
+                </td>
+            `;
+            tbodyArt.prepend(tr);
+            actualizarContador();
+
+            formModal.reset();
+            bootstrap.Modal.getInstance(modalEl)?.hide();
+        } catch (err) {
+            boxErroresModal.textContent = 'Error de comunicación con el servidor.';
+            boxErroresModal.classList.remove('d-none');
+        } finally {
+            btnGuardarModal.disabled = false;
+        }
+    });
+
+    actualizarContador();
+});
+</script>
 {% endblock %}

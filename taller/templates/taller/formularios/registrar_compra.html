@@ -1,95 +1,341 @@
 {% extends 'taller/base.html' %}
-{% block titulo %}Registrar Compra | Italika CESIT{% endblock %}
+
+{% block titulo %}Registrar Orden de Compra | Italika CESIT{% endblock %}
+
 {% block contenido %}
-<div class="container-fluid px-4 py-4">
-    <div class="mb-4">
-        <a href="{% url 'lista_compras' %}" class="text-decoration-none"><i class="bi bi-arrow-left"></i> Volver a compras</a>
-        <h2 class="fw-bold mt-2">Registrar Orden de Compra a Proveedor</h2>
+<div class="container py-4">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Nueva Orden de Compra a Proveedor</h5>
+            <a href="{% url 'lista_compras' %}" class="btn btn-outline-light btn-sm">Volver</a>
+        </div>
+
+        <div class="card-body p-4">
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            <form method="post" id="formRegistrarCompra">
+                {% csrf_token %}
+
+                <!-- Datos generales de la compra -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="id_proveedor" class="form-label fw-semibold">Proveedor *</label>
+                        <select name="proveedor_id" id="id_proveedor" class="form-select" required>
+                            <option value="">-- Selecciona un proveedor --</option>
+                            {% for p in proveedores %}
+                                <option value="{{ p.proveedor_id }}">
+                                    {{ p.nombre }}{% if p.rfc %} ({{ p.rfc }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <div id="infoCatalogoProveedor" class="form-text mt-1">
+                            Selecciona un proveedor para cargar únicamente los productos que surte.
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="id_empleado" class="form-label fw-semibold">Empleado que registra *</label>
+                        <select name="empleado_id" id="id_empleado" class="form-select" required>
+                            <option value="">-- Selecciona un empleado --</option>
+                            {% for e in empleados %}
+                                <option value="{{ e.empleado_id }}">{{ e.nombre_completo }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-8">
+                        <label for="id_observaciones" class="form-label fw-semibold">Observaciones</label>
+                        <textarea name="observaciones" id="id_observaciones" class="form-control" rows="2"
+                                  placeholder="Notas de entrega, número de factura o referencia del proveedor..."></textarea>
+                    </div>
+
+                    <div class="col-md-4 d-flex align-items-center">
+                        <div class="form-check form-switch mt-3">
+                            <input class="form-check-input" type="checkbox" name="recibir_ahora" id="id_recibir_ahora">
+                            <label class="form-check-label fw-semibold" for="id_recibir_ahora">
+                                Recibir mercancía e ingresar a inventario ahora
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alerta si el proveedor no tiene productos vinculados -->
+                <div id="alertaSinProductos" class="alert alert-warning d-none">
+                    El proveedor seleccionado no tiene productos asignados en su catálogo. Edita el proveedor para asignarle productos antes de crear una orden de compra.
+                </div>
+
+                <!-- Tabla de partidas / líneas de compra -->
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold mb-0">Detalle de Productos a Solicitar</h6>
+                    <button type="button" id="btnAgregarFila" class="btn btn-outline-primary btn-sm" disabled>
+                        + Agregar producto
+                    </button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered align-middle" id="tablaLineasCompra">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 46%;">Producto (surtido por el proveedor) *</th>
+                                <th style="width: 15%;" class="text-end">Cantidad *</th>
+                                <th style="width: 18%;" class="text-end">Costo Unitario ($) *</th>
+                                <th style="width: 15%;" class="text-end">Subtotal</th>
+                                <th style="width: 6%;" class="text-center">Quitar</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyLineasCompra">
+                            <tr class="fila-linea-compra">
+                                <td>
+                                    <select name="articulo_id[]" class="form-select select-articulo-compra" required disabled>
+                                        <option value="">-- Selecciona primero un proveedor --</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="number" name="cantidad[]" class="form-control text-end input-cantidad"
+                                           min="1" step="1" value="1" required disabled>
+                                </td>
+                                <td>
+                                    <input type="number" name="costo_unitario[]" class="form-control text-end input-costo"
+                                           min="0.01" step="0.01" placeholder="0.00" required disabled>
+                                </td>
+                                <td class="text-end fw-semibold subtotal-fila">$0.00</td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-fila" title="Eliminar fila">
+                                        &times;
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="table-light">
+                                <td colspan="3" class="text-end fw-bold">TOTAL ESTIMADO DE COMPRA:</td>
+                                <td class="text-end fw-bold fs-5 text-primary" id="totalOrdenCompra">$0.00</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <a href="{% url 'lista_compras' %}" class="btn btn-secondary">Cancelar</a>
+                    <button type="submit" id="btnGuardarCompra" class="btn btn-success px-4" disabled>
+                        Registrar Orden de Compra
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
-
-    <form method="POST">
-        {% csrf_token %}
-        <div class="card card-cesit mb-4">
-            <div class="card-body p-4">
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Proveedor *</label>
-                        <select name="proveedor" class="form-select" required>
-                            <option value="">Selecciona proveedor...</option>
-                            {% for p in proveedores %}<option value="{{ p.proveedor_id }}">{{ p.nombre }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Empleado que registra *</label>
-                        <select name="empleado" class="form-select" required>
-                            <option value="">Selecciona empleado...</option>
-                            {% for e in empleados %}<option value="{{ e.empleado_id }}">{{ e.nombre_completo }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Factura / Observaciones</label>
-                        <input type="text" name="observaciones" class="form-control" placeholder="Ej. Remisión R-4401">
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="card card-cesit mb-4">
-            <div class="card-body p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="fw-bold mb-0">Artículos Solicitados</h5>
-                    <button type="button" class="btn btn-outline-primary btn-sm" id="btnAddCompra"><i class="bi bi-plus-circle me-1"></i> Agregar Línea</button>
-                </div>
-                <table class="table align-middle">
-                    <thead class="table-light">
-                        <tr><th>Artículo</th><th style="width: 150px;">Cantidad</th><th style="width: 180px;">Costo Unitario ($)</th><th></th></tr>
-                    </thead>
-                    <tbody id="tbodyCompra">
-                        <tr class="fila-compra">
-                            <td>
-                                <select name="articulo[]" class="form-select" required>
-                                    <option value="">Selecciona artículo...</option>
-                                    {% for a in articulos %}<option value="{{ a.articulo_id }}">[{{ a.sku }}] {{ a.nombre }} (Actual: {{ a.existencia }})</option>{% endfor %}
-                                </select>
-                            </td>
-                            <td><input type="number" name="cantidad[]" class="form-control" min="1" value="1" required></td>
-                            <td><input type="number" name="costo[]" class="form-control" step="0.01" min="0" value="0.00" required></td>
-                            <td><button type="button" class="btn btn-sm btn-outline-danger btn-del-compra"><i class="bi bi-trash"></i></button></td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div class="form-check form-switch mt-3">
-                    <input class="form-check-input" type="checkbox" name="recibir_ahora" value="1" id="chkRecibir" checked>
-                    <label class="form-check-label fw-semibold" for="chkRecibir">
-                        Recibir mercancía inmediatamente (ejecuta <code>sp_recibir_compra</code>, suma existencias y actualiza costos)
-                    </label>
-                </div>
-            </div>
-        </div>
-
-        <div class="d-flex justify-content-end gap-2">
-            <a href="{% url 'lista_compras' %}" class="btn btn-outline-secondary">Cancelar</a>
-            <button type="submit" class="btn btn-cesit btn-lg">Guardar Orden de Compra</button>
-        </div>
-    </form>
 </div>
-{% endblock %}
-{% block scripts %}
+
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    const tbody = document.getElementById('tbodyCompra');
-    document.getElementById('btnAddCompra').addEventListener('click', () => {
-        const clon = tbody.querySelector('.fila-compra').cloneNode(true);
-        clon.querySelector('select').selectedIndex = 0;
-        clon.querySelectorAll('input')[0].value = 1;
-        clon.querySelectorAll('input')[1].value = '0.00';
-        tbody.appendChild(clon);
+    const rawCatalogo = '{{ catalogo_proveedor_json|default:"{}"|escapejs }}';
+    const catalogoPorProveedor = JSON.parse(rawCatalogo);
+
+    const formCompra = document.getElementById('formRegistrarCompra');
+    const selProveedor = document.getElementById('id_proveedor');
+    const tbodyLineas = document.getElementById('tbodyLineasCompra');
+    const btnAgregarFila = document.getElementById('btnAgregarFila');
+    const btnGuardarCompra = document.getElementById('btnGuardarCompra');
+    const totalOrdenEl = document.getElementById('totalOrdenCompra');
+    const infoCatalogoEl = document.getElementById('infoCatalogoProveedor');
+    const alertaSinProductos = document.getElementById('alertaSinProductos');
+
+    function formatearMoneda(valor) {
+        return '$' + valor.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function recalcularTotales() {
+        let totalGeneral = 0;
+        tbodyLineas.querySelectorAll('tr.fila-linea-compra').forEach(fila => {
+            const cant = parseFloat(fila.querySelector('.input-cantidad')?.value) || 0;
+            const costo = parseFloat(fila.querySelector('.input-costo')?.value) || 0;
+            const subtotal = cant * costo;
+            totalGeneral += subtotal;
+            const celdaSub = fila.querySelector('.subtotal-fila');
+            if (celdaSub) celdaSub.textContent = formatearMoneda(subtotal);
+        });
+        totalOrdenEl.textContent = formatearMoneda(totalGeneral);
+    }
+
+    function poblarSelectArticulos(selectEl, provId) {
+        const valorPrevio = selectEl.value;
+        const fila = selectEl.closest('tr');
+        const inpCant = fila.querySelector('.input-cantidad');
+        const inpCosto = fila.querySelector('.input-costo');
+        const lista = catalogoPorProveedor[provId] || [];
+
+        selectEl.innerHTML = '';
+
+        if (!provId || lista.length === 0) {
+            selectEl.innerHTML = `<option value="">${!provId ? '-- Selecciona primero un proveedor --' : '-- Sin productos asignados --'}</option>`;
+            selectEl.disabled = true;
+            inpCant.disabled = true;
+            inpCosto.value = '';
+            inpCosto.disabled = true;
+            return;
+        }
+
+        selectEl.disabled = false;
+        inpCant.disabled = false;
+        inpCosto.disabled = false;
+
+        selectEl.innerHTML = '<option value="">-- Selecciona un producto --</option>';
+        let sigueDisponible = false;
+
+        lista.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = `${item.sku ? '[' + item.sku + '] ' : ''}${item.nombre}`;
+            opt.dataset.costo = item.costo;
+            if (String(item.id) === String(valorPrevio)) {
+                opt.selected = true;
+                sigueDisponible = true;
+            }
+            selectEl.appendChild(opt);
+        });
+
+        if (!sigueDisponible) {
+            inpCosto.value = '';
+        }
+    }
+
+    function refrescarPorProveedor() {
+        const provId = selProveedor.value;
+        const lista = catalogoPorProveedor[provId] || [];
+
+        if (!provId) {
+            infoCatalogoEl.textContent = 'Selecciona un proveedor para cargar únicamente los productos que surte.';
+            infoCatalogoEl.className = 'form-text mt-1';
+            alertaSinProductos.classList.add('d-none');
+            btnAgregarFila.disabled = true;
+            btnGuardarCompra.disabled = true;
+        } else if (lista.length === 0) {
+            infoCatalogoEl.textContent = '0 productos vinculados a este proveedor.';
+            infoCatalogoEl.className = 'form-text text-danger fw-semibold mt-1';
+            alertaSinProductos.classList.remove('d-none');
+            btnAgregarFila.disabled = true;
+            btnGuardarCompra.disabled = true;
+        } else {
+            infoCatalogoEl.textContent = `Catálogo disponible: ${lista.length} producto(s) surtido(s) por este proveedor.`;
+            infoCatalogoEl.className = 'form-text text-success fw-semibold mt-1';
+            alertaSinProductos.classList.add('d-none');
+            btnAgregarFila.disabled = false;
+            btnGuardarCompra.disabled = false;
+        }
+
+        tbodyLineas.querySelectorAll('.select-articulo-compra').forEach(sel => {
+            poblarSelectArticulos(sel, provId);
+        });
+        recalcularTotales();
+    }
+
+    function crearNuevaFila() {
+        const tr = document.createElement('tr');
+        tr.className = 'fila-linea-compra';
+        tr.innerHTML = `
+            <td>
+                <select name="articulo_id[]" class="form-select select-articulo-compra" required></select>
+            </td>
+            <td>
+                <input type="number" name="cantidad[]" class="form-control text-end input-cantidad"
+                       min="1" step="1" value="1" required>
+            </td>
+            <td>
+                <input type="number" name="costo_unitario[]" class="form-control text-end input-costo"
+                       min="0.01" step="0.01" placeholder="0.00" required>
+            </td>
+            <td class="text-end fw-semibold subtotal-fila">$0.00</td>
+            <td class="text-center">
+                <button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-fila" title="Eliminar fila">
+                    &times;
+                </button>
+            </td>
+        `;
+        tbodyLineas.appendChild(tr);
+        poblarSelectArticulos(tr.querySelector('.select-articulo-compra'), selProveedor.value);
+    }
+
+    selProveedor?.addEventListener('change', refrescarPorProveedor);
+
+    btnAgregarFila?.addEventListener('click', () => {
+        if (!selProveedor.value) return;
+        crearNuevaFila();
     });
-    tbody.addEventListener('click', e => {
-        if (e.target.closest('.btn-del-compra') && tbody.querySelectorAll('.fila-compra').length > 1) {
-            e.target.closest('.fila-compra').remove();
+
+    tbodyLineas?.addEventListener('change', (e) => {
+        if (e.target.classList.contains('select-articulo-compra')) {
+            const selectActual = e.target;
+            const artId = selectActual.value;
+
+            if (artId) {
+                const repetidos = Array.from(tbodyLineas.querySelectorAll('.select-articulo-compra'))
+                    .filter(s => s !== selectActual && s.value === artId);
+                if (repetidos.length > 0) {
+                    alert('Ese producto ya está agregado en otra fila. Ajusta su cantidad directamente.');
+                    selectActual.value = '';
+                    const fila = selectActual.closest('tr');
+                    fila.querySelector('.input-costo').value = '';
+                    recalcularTotales();
+                    return;
+                }
+            }
+
+            const opt = selectActual.selectedOptions[0];
+            const fila = selectActual.closest('tr');
+            const inpCosto = fila.querySelector('.input-costo');
+            if (opt && opt.dataset.costo && parseFloat(opt.dataset.costo) > 0) {
+                inpCosto.value = opt.dataset.costo;
+            } else {
+                inpCosto.value = '';
+            }
+            recalcularTotales();
         }
     });
+
+    tbodyLineas?.addEventListener('input', (e) => {
+        if (e.target.classList.contains('input-cantidad') || e.target.classList.contains('input-costo')) {
+            recalcularTotales();
+        }
+    });
+
+    tbodyLineas?.addEventListener('click', (e) => {
+        const btnDel = e.target.closest('.btn-eliminar-fila');
+        if (!btnDel) return;
+        const filas = tbodyLineas.querySelectorAll('tr.fila-linea-compra');
+        if (filas.length > 1) {
+            btnDel.closest('tr').remove();
+        } else {
+            const fila = filas[0];
+            fila.querySelector('.select-articulo-compra').value = '';
+            fila.querySelector('.input-cantidad').value = '1';
+            fila.querySelector('.input-costo').value = '';
+        }
+        recalcularTotales();
+    });
+
+    formCompra?.addEventListener('submit', (e) => {
+        const provId = selProveedor.value;
+        if (!provId || !(catalogoPorProveedor[provId]?.length)) {
+            e.preventDefault();
+            alert('Selecciona un proveedor válido con productos asignados.');
+            return;
+        }
+        const selects = Array.from(tbodyLineas.querySelectorAll('.select-articulo-compra'));
+        if (selects.some(s => !s.value)) {
+            e.preventDefault();
+            alert('Selecciona un producto en todas las filas o elimina las filas vacías.');
+        }
+    });
+
+    refrescarPorProveedor();
 });
 </script>
 {% endblock %}
